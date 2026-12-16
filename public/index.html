@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OKKA KRIPTO ONE</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="https://s3.tradingview.com/tv.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">OK</div>
+      <div><strong>OKKA</strong><span>KRIPTO ONE</span></div>
+    </div>
+    <div class="market-controls">
+      <input id="symbol" value="BTCUSDT" aria-label="Piyasa sembolü">
+      <select id="interval" aria-label="Zaman dilimi">
+        <option value="15m">15D</option>
+        <option value="1h" selected>1S</option>
+        <option value="4h">4S</option>
+        <option value="1d">1G</option>
+      </select>
+      <button id="refresh">Analiz Et</button>
+    </div>
+  </header>
+
+  <main>
+    <aside class="rail">
+      <button class="rail-item active" title="Piyasa">M</button>
+      <button class="rail-item" title="Formasyon">F</button>
+      <button class="rail-item" title="Haberler">H</button>
+      <button class="rail-item" title="Rapor" id="print-report">P</button>
+    </aside>
+
+    <section class="workspace">
+      <div class="chart-grid">
+        <article class="panel tradingview-panel">
+          <div class="panel-header">
+            <span>TRADINGVIEW</span>
+            <span class="live">GERÇEK PIYASA</span>
+          </div>
+          <div id="tv-chart"></div>
+        </article>
+
+        <article class="panel analysis-panel">
+          <div class="panel-header">
+            <span>OKKA PREDICTIVE PATTERN ENGINE</span>
+            <button id="language" aria-label="Dil">EN</button>
+          </div>
+          <div class="metrics">
+            <div><span>FORMASYON</span><strong id="pattern">-</strong></div>
+            <div><span>DURUM</span><strong id="status">-</strong></div>
+            <div><span>TAMAMLAMA</span><strong id="completion">-</strong></div>
+            <div><span>HACIM ORANI</span><strong id="volume">-</strong></div>
+          </div>
+          <svg id="pattern-chart" viewBox="0 0 760 330" role="img" aria-label="OHLC mum grafiği"></svg>
+        </article>
+      </div>
+
+      <section class="lower-grid">
+        <article class="panel">
+          <div class="panel-header"><span>SEVIYELER</span></div>
+          <div class="level-grid">
+            <div><span class="dot resistance"></span><small>DIRENC</small><strong id="resistance">-</strong></div>
+            <div><span class="dot support"></span><small>DESTEK</small><strong id="support">-</strong></div>
+            <div><span class="dot invalid"></span><small>BOZULMA</small><strong id="invalidation">-</strong></div>
+          </div>
+        </article>
+        <article class="panel">
+          <div class="panel-header"><span>ALTERNATIF SENARYOLAR</span></div>
+          <div id="scenarios" class="scenarios"></div>
+        </article>
+      </section>
+    </section>
+  </main>
+
+  <div id="toast" role="status"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
