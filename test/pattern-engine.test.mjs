@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, validateCandles } from '../src/pattern-engine.mjs';
+import { analyze, validateCandles, detectPatterns, timeframeMetrics, quantSummary } from '../src/analysis-engine.mjs';
 import { fetchBinanceKlines, normalizeSymbol } from '../src/binance.mjs';
 
 function makeCandles(closePattern) {

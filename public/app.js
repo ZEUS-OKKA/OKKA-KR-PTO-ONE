@@ -17,21 +17,21 @@ function formatPrice(value) {
 function renderTradingView(symbol, interval) {
   const chart = document.querySelector('#tv-chart');
   chart.innerHTML = '';
+  const tvInterval = { '15m':'15', '1h':'60', '4h':'240', '1d':'D' }[interval] || '60';
   if (!window.TradingView) {
-    chart.innerHTML = '<iframe title="TradingView" style="width:100%;height:100%;border:0" src="https://s.tradingview.com/widgetembed/?symbol=BINANCE:' +
-      encodeURIComponent(symbol) + '&interval=' + encodeURIComponent(interval) + '&theme=dark&style=1&locale=tr"></iframe>';
+    chart.innerHTML = '<iframe title="TradingView BTCUSDT Futures" style="width:100%;height:100%;border:0" src="https://s.tradingview.com/widgetembed/?symbol=BINANCE%3ABTCUSDT.P&interval=' + tvInterval + '&theme=dark&style=1&locale=tr"></iframe>';
     return;
   }
   new window.TradingView.widget({
     autosize: true,
-    symbol: `BINANCE:${symbol}`,
-    interval,
-    timezone: 'Etc/UTC',
+    symbol: 'BINANCE:BTCUSDT.P',
+    interval: tvInterval,
+    timezone: 'Europe/Istanbul',
     theme: 'dark',
     style: '1',
     locale: 'tr',
     enable_publishing: false,
-    allow_symbol_change: true,
+    allow_symbol_change: false,
     container_id: 'tv-chart'
   });
 }
@@ -89,6 +89,47 @@ function renderChart(candles, analysis) {
   svg.innerHTML = markup;
 }
 
+function renderQuant(quant) {
+  if (!quant) return;
+  const entries = [
+    ['Güncel BTC', formatPrice(quant.currentPrice)], ['Piyasa yönü', quant.direction],
+    ['Değerlendirme', quant.evaluation], ['Sinyal durumu', quant.signalStatus],
+    ['Giriş referansı', formatPrice(quant.entryReference)], ['Kaldıraç', quant.leverage ? `${quant.leverage}x` : '-'],
+    ['Pozisyon nominali', formatPrice(quant.nominal)], ['Model riski', formatPrice(quant.modelRisk)],
+    ['BTC miktarı', quant.btcAmount?.toFixed(6) || '-'], ['Tahmini marjin', formatPrice(quant.estimatedMargin)],
+    ['Gerekçe', quant.reason]
+  ];
+  const container = document.querySelector('#quant');
+  if (container) container.innerHTML = entries.map(([label, value]) =>
+    `<div><span>${label}</span><strong>${value}</strong></div>`).join('');
+}
+
+function renderMultiframe(data) {
+  const container = document.querySelector('#multiframe');
+  if (!container) return;
+  if (!data?.rows) {
+    container.innerHTML = '<p>Veri alınamadı; NO_TRADE.</p>';
+    return;
+  }
+  container.innerHTML = `<table><thead><tr><th>Zaman</th><th>Trend</th><th>Kapanış</th><th>RSI</th><th>MACD</th><th>EMA20</th><th>EMA50</th><th>ATR</th><th>Hacim</th></tr></thead><tbody>` +
+    data.rows.map((row) => row.dataAvailable
+      ? `<tr><td>${row.interval}</td><td>${row.trend || '-'}</td><td>${formatPrice(row.close)}</td><td>${row.rsi?.toFixed(1) ?? '-'}</td><td>${row.macdHistogram?.toFixed(2) ?? '-'}</td><td>${formatPrice(row.ema20)}</td><td>${formatPrice(row.ema50)}</td><td>${formatPrice(row.atr)}</td><td>${row.volumeRatio?.toFixed(2) ?? '-'}x</td></tr>`
+      : `<tr><td>${row.interval}</td><td colspan="8">Veri alınamadı</td></tr>`).join('') +
+    `</tbody></table><p>Zaman dilimi uyumu: ${data.trendConfluence ? 'Uyumlu' : 'Uyumsuz veya yetersiz veri'}</p>`;
+}
+
+function renderPatterns(patterns) {
+  const container = document.querySelector('#formations');
+  if (!container) return;
+  container.innerHTML = patterns?.length ? patterns.map((pattern) => `
+    <div class="formation-card" data-pattern="${pattern.id}">
+      <svg viewBox="0 0 160 70"><polyline points="12,52 35,42 55,25 75,18 95,35 118,48 148,58"
+        fill="none" stroke="#d9b34a" stroke-width="3"/></svg>
+      <strong>${pattern.name}</strong>
+      <small>${pattern.status} · Tamamlama %${Math.round((pattern.completion || 0) * 100)}</small>
+    </div>`).join('') : '<p>Güvenilir formasyon tespit edilmedi.</p>';
+}
+
 function renderAnalysis(analysis) {
   document.querySelector('#pattern').textContent = analysis.pattern || 'Tespit edilmedi';
   document.querySelector('#status').textContent = analysis.status || '-';
@@ -107,19 +148,27 @@ function renderAnalysis(analysis) {
 }
 
 async function load() {
-  const symbol = symbolInput.value.trim().toUpperCase();
+  symbolInput.value = 'BTCUSDT';
+  const symbol = 'BTCUSDT';
   const interval = intervalSelect.value;
   renderTradingView(symbol, interval);
   try {
-    const [klinesResponse, analysisResponse] = await Promise.all([
+    const capital = document.querySelector('#capital')?.value || 10000;
+    const risk = document.querySelector('#risk')?.value || 1;
+    const [klinesResponse, analysisResponse, multiframeResponse] = await Promise.all([
       fetch(`/api/klines?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=300`),
-      fetch(`/api/analyze?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=300`)
+      fetch(`/api/analyze?symbol=${encodeURIComponent(symbol)}&interval=${interval}&limit=300&capital=${capital}&risk=${risk}`),
+      fetch('/api/multiframe')
     ]);
     if (!klinesResponse.ok || !analysisResponse.ok) throw new Error('Piyasa verisi alınamadı');
     const klines = await klinesResponse.json();
     const result = await analysisResponse.json();
-    renderChart(klines.candles, result.analysis);
+    const multiframe = await multiframeResponse.json();
+    renderChart(klines.candles, result.analysis, result.patterns);
     renderAnalysis(result.analysis);
+    renderPatterns(result.patterns);
+    renderQuant(result.quant);
+    renderMultiframe(multiframe);
     toastMessage('Gerçek piyasa verisi güncellendi');
   } catch (error) {
     document.querySelector('#pattern').textContent = 'Veri hatası';
@@ -128,6 +177,31 @@ async function load() {
   }
 }
 
-document.querySelector('#refresh').addEventListener('click', load);
-document.querySelector('#print-report').addEventListener('click', () => window.print());
+document.querySelector('#refresh').addEventListener('click', () => { load(); startLiveSocket(); });
+document.querySelector('#print-report').addEventListener('click', () => { window.location.href = `/api/report.pdf?symbol=BTCUSDT&interval=${intervalSelect.value}&limit=300`; });
 window.addEventListener('load', () => setTimeout(load, 300));
+
+let liveSocket = null;
+let reconnectTimer = null;
+function startLiveSocket() {
+  if (liveSocket) liveSocket.close();
+  const interval = intervalSelect.value;
+  liveSocket = new WebSocket(`wss://fstream.binance.com/ws/btcusdt@kline_${interval}`);
+  liveSocket.onmessage = (event) => { const message = JSON.parse(event.data); if (message.k?.x) load(); };
+  liveSocket.onclose = () => { clearTimeout(reconnectTimer); reconnectTimer = setTimeout(startLiveSocket, 5000); };
+}
+intervalSelect.addEventListener('change', () => { load(); startLiveSocket(); });
+symbolInput.value = 'BTCUSDT';
+document.querySelector('#formations-button')?.addEventListener('click', () =>
+  document.querySelector('#formations-dialog')?.showModal());
+document.querySelector('#close-formations')?.addEventListener('click', () =>
+  document.querySelector('#formations-dialog')?.close());
+document.querySelector('#market-button')?.addEventListener('click', () =>
+  document.querySelector('#multiframe')?.scrollIntoView({ behavior: 'smooth' }));
+document.querySelector('#capital')?.addEventListener('change', load);
+document.querySelector('#risk')?.addEventListener('change', load);
+document.querySelector('#symbol')?.addEventListener('change', () => {
+  symbolInput.value = 'BTCUSDT';
+  toastMessage('Bu prototip yalnızca BTC/USDT vadeli piyasasını izler');
+});
+setTimeout(startLiveSocket, 500);

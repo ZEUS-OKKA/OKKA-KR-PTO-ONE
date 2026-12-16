@@ -1,13 +1,15 @@
-const BINANCE_SPOT_URL = 'https://api.binance.com/api/v3/klines';
+const BINANCE_FUTURES_URL = 'https://fapi.binance.com/fapi/v1/klines';
+const BINANCE_PREMIUM_URL = 'https://fapi.binance.com/fapi/v1/premiumIndex';
+const BINANCE_OPEN_INTEREST_URL = 'https://fapi.binance.com/fapi/v1/openInterest';
+const BINANCE_TICKER_URL = 'https://fapi.binance.com/fapi/v1/ticker/24hr';
 const ALLOWED_INTERVALS = new Set([
-  '1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '8h', '12h',
-  '1d', '3d', '1w', '1M'
+  '15m', '1h', '4h', '1d'
 ]);
 const PROVIDERS = [
   {
     name: 'Binance',
     buildUrl({ symbol, interval, limit }) {
-      const url = new URL(BINANCE_SPOT_URL);
+      const url = new URL(BINANCE_FUTURES_URL);
       url.searchParams.set('symbol', symbol);
       url.searchParams.set('interval', interval);
       url.searchParams.set('limit', String(limit));
@@ -33,9 +35,10 @@ const PROVIDERS = [
         '1h': '1H', '2h': '2H', '4h': '4H', '6h': '6H', '12h': '12H',
         '1d': '1D', '1w': '1W', '1M': '1M'
       };
-      const url = new URL('https://api.bitget.com/api/v2/spot/market/candles');
+      const url = new URL('https://api.bitget.com/api/v2/mix/market/candles');
       url.searchParams.set('symbol', symbol);
       url.searchParams.set('granularity', intervalMap[interval] || '1H');
+      url.searchParams.set('productType', 'USDT-FUTURES');
       url.searchParams.set('limit', String(limit));
       return url;
     },
@@ -54,7 +57,8 @@ const PROVIDERS = [
 ];
 
 export function normalizeSymbol(symbol) {
-  return String(symbol || 'BTCUSDT').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const normalized = String(symbol || 'BTCUSDT').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return normalized === 'BTCUSDT' ? normalized : 'BTCUSDT';
 }
 
 export async function fetchBinanceKlines({
@@ -92,4 +96,49 @@ export async function fetchBinanceKlines({
     }
   }
   throw new Error(`Live market providers unavailable (${failures.join(', ')})`);
+}
+
+async function getJson(url, fetchImpl) {
+  const response = await fetchImpl(url);
+  if (!response.ok) throw new Error(`Market data returned ${response.status}`);
+  return response.json();
+}
+
+export async function fetchFuturesContext(fetchImpl = globalThis.fetch) {
+  const symbol = 'BTCUSDT';
+  const failures = [];
+  let fundingRate = null;
+  let openInterest = null;
+  let ticker = null;
+  try {
+    const premiumUrl = new URL(BINANCE_PREMIUM_URL);
+    premiumUrl.searchParams.set('symbol', symbol);
+    const premium = await getJson(premiumUrl, fetchImpl);
+    if (Number.isFinite(Number(premium.lastFundingRate))) fundingRate = Number(premium.lastFundingRate);
+  } catch (error) {
+    failures.push('funding');
+  }
+  try {
+    const oiUrl = new URL(BINANCE_OPEN_INTEREST_URL);
+    oiUrl.searchParams.set('symbol', symbol);
+    const oi = await getJson(oiUrl, fetchImpl);
+    if (Number.isFinite(Number(oi.openInterest))) openInterest = Number(oi.openInterest);
+  } catch (error) {
+    failures.push('open-interest');
+  }
+  try {
+    const tickerUrl = new URL(BINANCE_TICKER_URL);
+    tickerUrl.searchParams.set('symbol', symbol);
+    ticker = await getJson(tickerUrl, fetchImpl);
+  } catch (error) {
+    failures.push('ticker');
+  }
+  return {
+    fundingRate,
+    openInterest,
+    volumeChange: Number.isFinite(Number(ticker?.priceChangePercent))
+      ? Number(ticker.priceChangePercent) : null,
+    quoteVolume: Number.isFinite(Number(ticker?.quoteVolume)) ? Number(ticker.quoteVolume) : null,
+    unavailable: failures
+  };
 }
